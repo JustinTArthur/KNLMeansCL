@@ -425,10 +425,28 @@ const char* kernel_source_code =
 "                                                                                                                 \n" \
 "}                                                                                                                \n" \
 "                                                                                                                 \n" \
+// Some compilers emit broken code for kernels that declare __write_only 
+// image2d_t params the body never references.
+// Gate params on NLM_CHANNELS and NLM_CLIP_TYPE_STACKED to only declare 
+// __write_only image2d_t args the active kernel branch writes to.
 "__kernel                                                                                                         \n" \
-"void nlmUnpack(__write_only image2d_t R, __write_only image2d_t G, __write_only image2d_t B,                     \n" \
-"__write_only image2d_t R_lsb, __write_only image2d_t G_lsb, __write_only image2d_t B_lsb,                        \n" \
-"__read_only image2d_t U1) {                                                                                      \n" \
+"void nlmUnpack(__write_only image2d_t R                                                                          \n" \
+"#if NLM_CHANNELS >= 2                                                                                            \n" \
+"             , __write_only image2d_t G                                                                          \n" \
+"#endif                                                                                                           \n" \
+"#if NLM_CHANNELS >= 3                                                                                            \n" \
+"             , __write_only image2d_t B                                                                          \n" \
+"#endif                                                                                                           \n" \
+"#if defined(NLM_CLIP_TYPE_STACKED)                                                                               \n" \
+"             , __write_only image2d_t R_lsb                                                                      \n" \
+"#if NLM_CHANNELS >= 2                                                                                            \n" \
+"             , __write_only image2d_t G_lsb                                                                      \n" \
+"#endif                                                                                                           \n" \
+"#if NLM_CHANNELS >= 3                                                                                            \n" \
+"             , __write_only image2d_t B_lsb                                                                      \n" \
+"#endif                                                                                                           \n" \
+"#endif                                                                                                           \n" \
+"             , __read_only image2d_t U1) {                                                                       \n" \
 "                                                                                                                 \n" \
 "   int x = (int) get_global_id(0);                                                                               \n" \
 "   int y = (int) get_global_id(1);                                                                               \n" \

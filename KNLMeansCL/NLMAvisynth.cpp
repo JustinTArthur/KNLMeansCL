@@ -576,20 +576,39 @@ NLMAvisynth::NLMAvisynth(PClip _child, const int _d, const int _a, const int _s,
 
     // nlmUnpack
     if (pre_processing) {
-        ret = clSetKernelArg(kernel[nlmUnpack], 0, sizeof(cl_mem), use_mem_P_out ? &mem_P_out[0] : &mem_P[0]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[0])", ret, env);
-        ret = clSetKernelArg(kernel[nlmUnpack], 1, sizeof(cl_mem), use_mem_P_out ? &mem_P_out[1] : &mem_P[1]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[1])", ret, env);
-        ret = clSetKernelArg(kernel[nlmUnpack], 2, sizeof(cl_mem), use_mem_P_out ? &mem_P_out[2] : &mem_P[2]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[2])", ret, env);
-        ret = clSetKernelArg(kernel[nlmUnpack], 3, sizeof(cl_mem), &mem_P[3]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[3])", ret, env);
-        ret = clSetKernelArg(kernel[nlmUnpack], 4, sizeof(cl_mem), &mem_P[4]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[4])", ret, env);
-        ret = clSetKernelArg(kernel[nlmUnpack], 5, sizeof(cl_mem), &mem_P[5]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[5])", ret, env);
-        ret = clSetKernelArg(kernel[nlmUnpack], 6, sizeof(cl_mem), &mem_U[memU1z]);
-        oclErrorCheck("clSetKernelArg(nlmUnpack[6])", ret, env);
+        // The nlmUnpack signature is conditional on NLM_CHANNELS and
+        // NLM_CLIP_TYPE_STACKED. Only use args that the active variant
+        // declares. Unused __write_only image2d_t params cause some CL
+        // compilers to emit bad code.
+        const int unpack_channels = (clip_t & NLM_CLIP_REF_LUMA)   ? 1
+                                  : (clip_t & NLM_CLIP_REF_CHROMA) ? 2
+                                                                   : 3;
+        const bool stacked = (clip_t & NLM_CLIP_TYPE_STACKED) != 0;
+        cl_uint argi = 0;
+        ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), use_mem_P_out ? &mem_P_out[0] : &mem_P[0]);
+        oclErrorCheck("clSetKernelArg(nlmUnpack[R])", ret, env);
+        if (unpack_channels >= 2) {
+            ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), use_mem_P_out ? &mem_P_out[1] : &mem_P[1]);
+            oclErrorCheck("clSetKernelArg(nlmUnpack[G])", ret, env);
+        }
+        if (unpack_channels >= 3) {
+            ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), use_mem_P_out ? &mem_P_out[2] : &mem_P[2]);
+            oclErrorCheck("clSetKernelArg(nlmUnpack[B])", ret, env);
+        }
+        if (stacked) {
+            ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), &mem_P[3]);
+            oclErrorCheck("clSetKernelArg(nlmUnpack[R_lsb])", ret, env);
+            if (unpack_channels >= 2) {
+                ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), &mem_P[4]);
+                oclErrorCheck("clSetKernelArg(nlmUnpack[G_lsb])", ret, env);
+            }
+            if (unpack_channels >= 3) {
+                ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), &mem_P[5]);
+                oclErrorCheck("clSetKernelArg(nlmUnpack[B_lsb])", ret, env);
+            }
+        }
+        ret = clSetKernelArg(kernel[nlmUnpack], argi++, sizeof(cl_mem), &mem_U[memU1z]);
+        oclErrorCheck("clSetKernelArg(nlmUnpack[U1])", ret, env);
     }
 
 }

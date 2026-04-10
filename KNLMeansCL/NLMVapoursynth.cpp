@@ -1053,20 +1053,28 @@ static void VS_CC VapourSynthPluginCreate(const VSMap *in, VSMap *out, void *use
 
     // nlmUnpack
     if (d.pre_processing) {
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 0, sizeof(cl_mem), d.use_mem_P_out ? &d.mem_P_out[0] : &d.mem_P[0]);
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[0])", ret, out, vsapi); return; }
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 1, sizeof(cl_mem), d.use_mem_P_out ? &d.mem_P_out[1] : &d.mem_P[1]);
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[1])", ret, out, vsapi); return; }
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 2, sizeof(cl_mem), d.use_mem_P_out ? &d.mem_P_out[2] : &d.mem_P[2]);
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[2])", ret, out, vsapi); return; }
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 3, sizeof(cl_mem), &d.mem_P[0]); // dummy, 3 is reserved for AviSynth
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[3])", ret, out, vsapi); return; }
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 4, sizeof(cl_mem), &d.mem_P[1]); // dummy, 4 is reserved for AviSynth
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[4])", ret, out, vsapi); return; }
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 5, sizeof(cl_mem), &d.mem_P[2]); // dummy, 5 is reserved for AviSynth
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[5])", ret, out, vsapi); return; }
-        ret = clSetKernelArg(d.kernel[nlmUnpack], 6, sizeof(cl_mem), &d.mem_U[memU1z]);
-        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[6])", ret, out, vsapi); return; }
+        // The nlmUnpack signature is conditional on NLM_CHANNELS. Only set
+        // args that the active variant declares, otherwise some CL compilers
+        // emit bad code.
+        const int unpack_channels = (d.clip_t & NLM_CLIP_REF_LUMA)   ? 1
+                                  : (d.clip_t & NLM_CLIP_REF_CHROMA) ? 2
+                                                                     : 3;
+        cl_uint argi = 0;
+        ret = clSetKernelArg(d.kernel[nlmUnpack], argi++, sizeof(cl_mem),
+            d.use_mem_P_out ? &d.mem_P_out[0] : &d.mem_P[0]);
+        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[R])", ret, out, vsapi); return; }
+        if (unpack_channels >= 2) {
+            ret = clSetKernelArg(d.kernel[nlmUnpack], argi++, sizeof(cl_mem),
+                d.use_mem_P_out ? &d.mem_P_out[1] : &d.mem_P[1]);
+            if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[G])", ret, out, vsapi); return; }
+        }
+        if (unpack_channels >= 3) {
+            ret = clSetKernelArg(d.kernel[nlmUnpack], argi++, sizeof(cl_mem),
+                d.use_mem_P_out ? &d.mem_P_out[2] : &d.mem_P[2]);
+            if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[B])", ret, out, vsapi); return; }
+        }
+        ret = clSetKernelArg(d.kernel[nlmUnpack], argi++, sizeof(cl_mem), &d.mem_U[memU1z]);
+        if (ret != CL_SUCCESS) { d.oclErrorCheck("clSetKernelArg(nlmUnpack[U1])", ret, out, vsapi); return; }
     }
 
     // Create a new filter and return a reference to it
